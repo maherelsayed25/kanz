@@ -177,7 +177,7 @@ const PLATFORMS = {
   youtube: /youtube\.com|youtu\.be/, x: /(^|\/\/|\.)x\.com|twitter\.com/, web: /./
 };
 const COL_COLORS = ['#0E7A5C', '#2F6FB0', '#5B4BB5', '#A1395F', '#B4520E', '#8A6410', '#3D6B73', '#5E655F'];
-const VERSION = '2.5';
+const VERSION = '2.6';
 
 const N = window.KhaznaNative || null; // present inside the Android app
 const natCbs = {};
@@ -1350,7 +1350,7 @@ async function mergeRemote(data) {
   return { added, updated };
 }
 const syncMeta = () => JSON.parse(ls('kz_sync_meta') || 'null');
-async function driveSyncNow(force) {
+async function driveSyncNow(force, silent) {
   if (syncing) return false; syncing = true;
   if (!$('#settings').hidden) renderSettings();
   try {
@@ -1361,16 +1361,20 @@ async function driveSyncNow(force) {
     const res = await driveUpload(token, found ? found.id : null, syncSnapshot());
     ls('kz_sync_meta', JSON.stringify({ fileId: res.id || (found && found.id), last: Date.now() }));
     render();
-    toast(merged.added + merged.updated ? t('syncDoneN', merged.added + merged.updated) : t('syncDone'));
+    if (!silent) toast(merged.added + merged.updated ? t('syncDoneN', merged.added + merged.updated) : t('syncDone'));
     return true;
   } catch (e) {
-    toast(e && e.message === 'no_client_id' ? t('syncNoSetup') : t('syncErr'));
+    if (!silent) toast(e && e.message === 'no_client_id' ? t('syncNoSetup') : t('syncErr'));
     return false;
   } finally { syncing = false; if (!$('#settings').hidden) renderSettings(); }
 }
 function driveDisconnect() {
   driveTokenCache = null; ls('kz_sync_meta', null);
   toast(t('syncOff'));
+}
+/* Runs quietly (no error toast) whenever the app opens or comes back to the foreground, so the user never has to press "sync" by hand once connected. */
+function driveAutoSync() {
+  if (syncMeta() && !syncing) driveSyncNow(false, true);
 }
 
 /* ---------- voice input ---------- */
@@ -1531,7 +1535,7 @@ function bind() {
   document.addEventListener('visibilitychange', () => { // auto-lock the vault; offer a freshly copied link
     if (document.hidden) { state.hiddenAt = Date.now(); return; }
     if (state.vaultKey && state.hiddenAt && Date.now() - state.hiddenAt > 30000) vaultLock(true);
-    state.hiddenAt = 0; checkClipboard(); checkReminders();
+    state.hiddenAt = 0; checkClipboard(); checkReminders(); driveAutoSync();
   });
   window.addEventListener('online', retryPending);
 }
@@ -1553,6 +1557,7 @@ function bind() {
   checkReminders(); setInterval(checkReminders, 30000);
   retryPending();
   if (!N && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  driveAutoSync();
 })();
 
-window.__resume = () => { if (!$('#settings').hidden) renderSettings(); };
+window.__resume = () => { if (!$('#settings').hidden) renderSettings(); driveAutoSync(); };
