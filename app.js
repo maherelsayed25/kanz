@@ -177,7 +177,17 @@ const PLATFORMS = {
   youtube: /youtube\.com|youtu\.be/, x: /(^|\/\/|\.)x\.com|twitter\.com/, web: /./
 };
 const COL_COLORS = ['#0E7A5C', '#2F6FB0', '#5B4BB5', '#A1395F', '#B4520E', '#8A6410', '#3D6B73', '#5E655F'];
-const VERSION = '2.6';
+const PF_KEYS = Object.keys(PF_LABELS.en);
+/* Imported/synced items come from outside this device (a file, another browser, another account's Drive data);
+   clamp their category/platform to known values and their image to an actual data: image URI before they ever reach render(). */
+function sanitizeIncoming(it) {
+  it.id = String(it.id);
+  if (it.category && !CATS.includes(it.category)) it.category = 'other';
+  if (it.platform && !PF_KEYS.includes(it.platform)) it.platform = 'web';
+  if (it.image && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(it.image)) it.image = null;
+  return it;
+}
+const VERSION = '2.7';
 
 const N = window.KhaznaNative || null; // present inside the Android app
 const natCbs = {};
@@ -677,22 +687,22 @@ function renderChips() {
 }
 function thumbHtml(i) {
   if (i.type === 'note') return `<span class="thumb type" style="--p:var(--p-note)">${icon('i-note')}</span>`;
-  if (i.type === 'image') return `<span class="thumb type" style="--p:var(--p-image)">${i.image ? `<img src="${i.image}" alt="">` : icon('i-image')}</span>`;
+  if (i.type === 'image') return `<span class="thumb type" style="--p:var(--p-image)">${i.image ? `<img src="${esc(i.image)}" alt="">` : icon('i-image')}</span>`;
   const img = i.thumb ? `<img src="${esc(i.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
-  return `<span class="thumb" style="--p:var(--p-${kindOf(i)})">${img}<span class="play">${icon('i-play')}</span></span>`;
+  return `<span class="thumb" style="--p:var(--p-${esc(kindOf(i))})">${img}<span class="play">${icon('i-play')}</span></span>`;
 }
 function card(i) {
   const processing = i.status === 'processing', k = kindOf(i);
   const noteRest = i.type === 'note' ? (i.text || '').split('\n').slice(i.title ? 0 : 1).join(' ').trim() : '';
   const sub = i.summary ? hl(i.summary) : processing ? t('analyzing') : noteRest ? hl(noteRest) : i.author ? esc(i.author) : i.note && i.title ? hl(i.note) : '';
-  const badge = i.type === 'video' || i.url ? `<span class="pf-badge" style="--p:var(--p-${k})">${pfLabel(k)}</span>` : '';
-  return `<li><button type="button" class="card" data-id="${i.id}">
+  const badge = i.type === 'video' || i.url ? `<span class="pf-badge" style="--p:var(--p-${esc(k)})">${esc(pfLabel(k))}</span>` : '';
+  return `<li><button type="button" class="card" data-id="${esc(i.id)}">
     ${badge}${thumbHtml(i)}
     <span class="body">
       ${processing && !i.title && !i.text ? '<span class="shimmer"></span>' : `<span class="title" dir="auto">${hl(displayTitle(i))}</span>`}
       ${sub ? `<span class="sum" dir="auto">${sub}</span>` : ''}
       <span class="foot">
-        ${i.category ? `<span class="cat-pill" style="--c:var(--c-${i.category})">${catLabel(i.category)}</span>` : ''}
+        ${i.category ? `<span class="cat-pill" style="--c:var(--c-${esc(i.category)})">${esc(catLabel(i.category))}</span>` : ''}
         <span>${ago(i.createdAt)}</span>
         ${i.fav ? `<svg class="fav-mark" role="img" aria-label="${t('isFav')}"><use href="#i-star-f"/></svg>` : ''}
         ${i.remindAt ? `<svg class="bell" role="img" aria-label="${t('hasReminder')}"><use href="#i-bell"/></svg>` : ''}
@@ -717,7 +727,7 @@ function renderList(list) {
 function renderDue() {
   const due = state.view === 'home' ? visibleItems().filter(i => i.remindAt && i.remindAt <= Date.now() && !i.reminderDone) : [];
   const el = $('#due'); el.hidden = !due.length;
-  if (due.length) el.innerHTML = `<h2>${icon('i-bell')}${t('dueTitle')}</h2><ul>${due.map(i => `<li><button type="button" data-id="${i.id}">${esc(displayTitle(i))}</button></li>`).join('')}</ul>`;
+  if (due.length) el.innerHTML = `<h2>${icon('i-bell')}${t('dueTitle')}</h2><ul>${due.map(i => `<li><button type="button" data-id="${esc(i.id)}">${esc(displayTitle(i))}</button></li>`).join('')}</ul>`;
 }
 function colInfo(id) {
   if (id.startsWith('cat:')) { const c = id.slice(4); return { name: catLabel(c), color: `var(--c-${c})`, auto: true }; }
@@ -847,15 +857,15 @@ function openItem(id) {
   f.innerHTML = `
     <header class="ip-top">
       <button class="icon-btn" value="cancel" aria-label="${t('close')}">${icon('i-back', 'flip')}</button>
-      <span class="ip-pf" style="--p:var(--p-${k})">${pfLabel(k)}</span>
+      <span class="ip-pf" style="--p:var(--p-${esc(k)})">${esc(pfLabel(k))}</span>
       <span class="ip-sp"></span>
       ${i.locked ? '' : `<button type="button" class="icon-btn" data-act="fav" aria-pressed="${!!i.fav}" aria-label="${t(i.fav ? 'unfav' : 'fav')}">${icon(i.fav ? 'i-star-f' : 'i-star')}</button>`}
       <button type="button" class="icon-btn" data-act="share" aria-label="${t('share')}">${icon('i-share')}</button>
     </header>
     <div class="ip-body">
-      ${i.image ? `<img class="item-img" src="${i.image}" alt="">` : i.thumb ? `<a class="hero" ${i.url ? `href="${esc(i.url)}" target="_blank" rel="noopener"` : ''} aria-label="${t('openVideo')}"><img src="${esc(i.thumb)}" alt="" referrerpolicy="no-referrer">${i.url ? `<span class="play">${icon('i-play')}</span>` : ''}</a>` : ''}
+      ${i.image ? `<img class="item-img" src="${esc(i.image)}" alt="">` : i.thumb ? `<a class="hero" ${i.url ? `href="${esc(i.url)}" target="_blank" rel="noopener"` : ''} aria-label="${t('openVideo')}"><img src="${esc(i.thumb)}" alt="" referrerpolicy="no-referrer">${i.url ? `<span class="play">${icon('i-play')}</span>` : ''}</a>` : ''}
       <div class="ip-head">
-        <div class="meta">${i.category ? `<span class="cat-pill" style="--c:var(--c-${i.category})">${catLabel(i.category)}</span>` : ''}${i.author ? `<span dir="auto">${esc(i.author)}</span><span class="sep">·</span>` : ''}<span>${ago(i.createdAt)}</span></div>
+        <div class="meta">${i.category ? `<span class="cat-pill" style="--c:var(--c-${esc(i.category)})">${esc(catLabel(i.category))}</span>` : ''}${i.author ? `<span dir="auto">${esc(i.author)}</span><span class="sep">·</span>` : ''}<span>${ago(i.createdAt)}</span></div>
         <h2 id="dTitle" dir="auto">${esc(displayTitle(i))}</h2>
       </div>
       ${i.url || canSum ? `<div class="ip-actions">
@@ -1272,6 +1282,7 @@ async function importData(file) {
     let n = 0, skipped = 0;
     for (const it of data.items) {
       if (!it.id || state.items.some(x => x.id === it.id)) continue;
+      sanitizeIncoming(it);
       if (it.locked && (!vaultOk || !data.vault)) { skipped++; continue; }
       if (!it.locked && !it.url && !it.text && !it.image) continue;
       await put(it); state.items.push(it); scheduleNative(it); n++;
@@ -1338,6 +1349,8 @@ async function mergeRemote(data) {
   const vaultOk = !data.vault || !mine || data.vault.salt === mine.salt;
   let added = 0, updated = 0;
   for (const it of data.items) {
+    if (!it.id) continue;
+    sanitizeIncoming(it);
     if (it.locked && !vaultOk) continue;
     if (!it.locked && !it.url && !it.text && !it.image) continue;
     const ex = state.items.find(x => x.id === it.id);
