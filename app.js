@@ -177,7 +177,7 @@ const PLATFORMS = {
   youtube: /youtube\.com|youtu\.be/, x: /(^|\/\/|\.)x\.com|twitter\.com/, web: /./
 };
 const COL_COLORS = ['#0E7A5C', '#2F6FB0', '#5B4BB5', '#A1395F', '#B4520E', '#8A6410', '#3D6B73', '#5E655F'];
-const VERSION = '2.4';
+const VERSION = '2.5';
 
 const N = window.KhaznaNative || null; // present inside the Android app
 const natCbs = {};
@@ -1286,14 +1286,9 @@ async function importData(file) {
 const DRIVE_WEB_CLIENT_ID = '296732942483-2e6lefmdavqac8u0s9kssaferjgeu0jp.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'kanz-sync.json';
-let driveTokenCache = null, driveTokenCbs = {}, gisClient, gisReady, syncing = false;
-window.__drive = (id, json) => { const cb = driveTokenCbs[id]; delete driveTokenCbs[id]; if (cb) cb(json); };
+let driveTokenCache = null, gisClient, gisReady, syncing = false;
 function driveTokenNative() {
-  return new Promise((res, rej) => {
-    const id = uid();
-    driveTokenCbs[id] = json => { try { const d = JSON.parse(json); d.error ? rej(new Error(d.error)) : res(d.token); } catch { rej(new Error('bad_reply')); } };
-    N.driveToken(id);
-  });
+  return nat('driveToken').then(d => { if (d.error) throw new Error(d.error); return d.token; });
 }
 function loadGis() {
   return gisReady ||= new Promise((res, rej) => {
